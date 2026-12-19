@@ -245,3 +245,63 @@ fn quiet_short_flag_exits_one_when_no_match() {
         String::from_utf8_lossy(&assert.get_output().stdout)
     );
 }
+
+#[test]
+fn count_reports_matching_lines_per_file_in_frecency_order() {
+    let dir = create_mock_repo(&[("alpha.rs", 5), ("beta.rs", 1), ("gamma.rs", 1)]);
+    std::fs::write(
+        dir.path().join("alpha.rs"),
+        "needle needle\nother\nneedle\n",
+    )
+    .unwrap();
+    std::fs::write(dir.path().join("beta.rs"), "needle\n").unwrap();
+
+    let default = run_zg(&dir, &["needle", "--color=never"]);
+    let lines: Vec<_> = default.lines().collect();
+    assert_eq!(lines.len(), 3);
+    let (alpha, _) = lines[0].split_once(':').unwrap();
+    let (beta, _) = lines[2].split_once(':').unwrap();
+    assert!(alpha.ends_with("alpha.rs"));
+    assert!(beta.ends_with("beta.rs"));
+    assert_eq!(
+        default,
+        format!("{alpha}:1:needle needle\n{alpha}:3:needle\n{beta}:1:needle\n")
+    );
+    assert_eq!(
+        run_zg(&dir, &["-c", "needle"]),
+        format!("{alpha}:2\n{beta}:1\n")
+    );
+    assert_eq!(
+        run_zg(
+            &dir,
+            &[
+                "--count",
+                "--sort=asc",
+                "--color=always",
+                "--column",
+                "--score",
+                "-i",
+                "NEEDLE",
+            ],
+        ),
+        format!("{beta}:1\n{alpha}:2\n")
+    );
+    assert_eq!(run_zg(&dir, &["--count", "no_such_pattern_xyz"]), "");
+}
+
+#[test]
+fn quiet_takes_precedence_over_count() {
+    let dir = create_mock_repo(&[("alpha.rs", 1)]);
+    for (args, code) in [
+        (["--quiet", "--count", "println!"], 0),
+        (["-q", "-c", "no_such_pattern_xyz"], 1),
+    ] {
+        Command::cargo_bin("zg")
+            .expect("binary `zg` not found")
+            .current_dir(dir.path())
+            .args(args)
+            .assert()
+            .code(code)
+            .stdout("");
+    }
+}

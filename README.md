@@ -59,6 +59,16 @@ cargo install zeitgrep
 zg {regular expression}
 ```
 
+To print the number of matching lines per file instead of the matching text:
+
+```bash
+zg --count TODO   # equivalent to zg -c TODO
+```
+
+Each line is `path:count`, in frecency order. A line containing more than
+one match counts once, and files with no matches are omitted. `--quiet`
+takes precedence and prints nothing.
+
 ## 🧑‍🍳 Recipes
 
 ### Live grep in Neovim using `telescope.nvim`

@@ -41,6 +41,10 @@ struct Args {
     #[arg(long)]
     column: bool,
 
+    /// Print the number of matching lines per file
+    #[arg(short = 'c', long = "count")]
+    count: bool,
+
     /// Suppress output; exit 0 if any match is found, 1 otherwise
     #[arg(short = 'q', long = "quiet")]
     quiet: bool,
@@ -186,6 +190,22 @@ fn sort_matches(mut matches: Vec<MatchResult>) -> Vec<MatchResult> {
     matches
 }
 
+fn print_counts(matches: &[MatchResult]) -> io::Result<()> {
+    let mut counts = HashMap::<&Path, usize>::new();
+    for m in matches {
+        *counts.entry(m.path.as_path()).or_default() += 1;
+    }
+
+    let mut stdout = io::stdout().lock();
+    // Emit each file once, in the order it first appears in the sorted matches.
+    for m in matches {
+        if let Some(count) = counts.remove(m.path.as_path()) {
+            writeln!(stdout, "{}:{count}", m.path.display())?;
+        }
+    }
+    Ok(())
+}
+
 fn print_matches(matches: Vec<MatchResult>, pattern: &str, args: &Args) -> io::Result<()> {
     let matcher = RegexMatcher::new(pattern).expect("Invalid regular expression");
     let color_choice = match args.color {
@@ -249,7 +269,13 @@ fn main() -> Result<()> {
         sorted_matches.reverse();
     }
 
-    match print_matches(sorted_matches, &pattern_str, &args) {
+    let output = if args.count {
+        print_counts(&sorted_matches)
+    } else {
+        print_matches(sorted_matches, &pattern_str, &args)
+    };
+
+    match output {
         Err(e) if e.kind() == ErrorKind::BrokenPipe => {
             // downstream closed early (e.g. `head`) → silent exit
             return Ok(());
